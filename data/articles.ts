@@ -10,7 +10,7 @@ export const articles: Article[] = [
     level: "A2",
     readingTime: 7,
     category: "Методика",
-    author: "Анна Смирнова",
+    author: "Имя Фамилия",
     publishedAt: "2026-07-28",
     content:
       "Короткие ежедневные сессии работают лучше редких марафонов. Разделите 30 минут: 10 — грамматика, 10 — слова в контексте, 10 — говорение или аудирование. Фиксируйте прогресс в дневнике.",
@@ -24,7 +24,7 @@ export const articles: Article[] = [
     level: "B1",
     readingTime: 9,
     category: "Грамматика",
-    author: "Игорь Петров",
+    author: "Имя Фамилия",
     publishedAt: "2026-07-22",
     content:
       "Частые ошибки: I am agree → I agree; in Monday → on Monday; the life is beautiful → life is beautiful. Читайте примеры вслух и создавайте свои предложения.",
@@ -38,7 +38,7 @@ export const articles: Article[] = [
     level: "A2",
     readingTime: 8,
     category: "Аудирование",
-    author: "Мария Козлова",
+    author: "Имя Фамилия",
     publishedAt: "2026-07-14",
     content:
       "Начинайте с коротких диалогов с субтитрами, затем слушайте без текста. Используйте shadowing: повторяйте за диктором с минимальной задержкой. Раз в неделю проверяйте себя тестом.",
@@ -52,7 +52,7 @@ export const articles: Article[] = [
     level: "A1",
     readingTime: 6,
     category: "Уровни",
-    author: "Елена Волкова",
+    author: "Имя Фамилия",
     publishedAt: "2026-07-05",
     content:
       "A1–A2 — базовое общение. B1–B2 — самостоятельное использование языка. C1–C2 — свободное и почти родное владение. Пройдите наш диагностический тест, чтобы выбрать программу.",
@@ -66,7 +66,7 @@ export const articles: Article[] = [
     level: "B1",
     readingTime: 5,
     category: "Лексика",
-    author: "Анна Смирнова",
+    author: "Имя Фамилия",
     publishedAt: "2026-06-30",
     content:
       "Учите словосочетания: make a decision, take a break, heavy rain. Добавляйте пример предложения и ассоциацию. Повторяйте через интервалы: день, три дня, неделя.",
@@ -80,7 +80,7 @@ export const articles: Article[] = [
     level: "B2",
     readingTime: 11,
     category: "Карьера",
-    author: "Игорь Петров",
+    author: "Имя Фамилия",
     publishedAt: "2026-06-20",
     content:
       "Готовьте истории по схеме Situation–Task–Action–Result. Полезные фразы: In my previous role… One challenge I faced… As a result, we increased… Do you have any questions for me?",
