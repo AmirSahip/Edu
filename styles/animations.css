@@ -1,0 +1,9 @@
+/* Reserved for shared animation tokens and future design tokens. */
+@keyframes soft-lift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-4px);
+  }
+}
