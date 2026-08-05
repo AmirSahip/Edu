@@ -11,9 +11,22 @@ const globalSeed = globalThis as unknown as {
 /**
  * Upserts catalog into Postgres once. Idempotent.
  * Avoid interactive $transaction (breaks on Supabase pooler).
+ *
+ * Production: catalog is seeded once via `npm run db:seed`.
+ * Request path should almost never hit seed work.
  */
 export async function seedDatabaseIfNeeded() {
   if (globalSeed.__catalogSeeded) return { seeded: false };
+
+  // Trust deploy seed: skip COUNT (full round-trip) unless explicitly enabled
+  if (
+    process.env.SKIP_RUNTIME_SEED === "true" ||
+    (process.env.NODE_ENV === "production" &&
+      process.env.RUNTIME_SEED !== "true")
+  ) {
+    globalSeed.__catalogSeeded = true;
+    return { seeded: false };
+  }
 
   const lessonCount = await prisma.lesson.count();
   if (lessonCount > 0) {

@@ -42,7 +42,8 @@ export function CommentsSection({
     e.preventDefault();
     if (!text.trim()) return;
     start(async () => {
-      await addCommentAction(lessonId, text, replyTo ?? undefined);
+      const res = await addCommentAction(lessonId, text, replyTo ?? undefined);
+      if (res && "ok" in res && !res.ok) return;
       setText("");
       setReplyTo(null);
       router.refresh();

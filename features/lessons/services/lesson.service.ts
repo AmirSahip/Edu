@@ -1,46 +1,8 @@
 import { prisma } from "@/lib/db/prisma";
 import { useMemoryDb } from "@/lib/db/config";
-import { ensureSeeded } from "@/lib/db/seed-prisma";
 import { getStore, uid } from "@/lib/db/store";
-import { addXp, evaluateAchievements } from "@/features/auth/services/user.service";
+import { addXp } from "@/features/auth/services/user.service";
 import type { DbLesson, DbProgress, ProgressStatus } from "@/lib/db/types";
-
-function mapLesson(l: {
-  id: string;
-  slug: string;
-  title: string;
-  description: string;
-  content: string;
-  level: string;
-  readingTime: number;
-  xpReward: number;
-  isPremium: boolean;
-  isPopular: boolean;
-  published: boolean;
-  sortOrder: number;
-  categoryId: string;
-  publishedAt: Date | string;
-}): DbLesson {
-  return {
-    id: l.id,
-    slug: l.slug,
-    title: l.title,
-    description: l.description,
-    content: l.content,
-    level: l.level as DbLesson["level"],
-    readingTime: l.readingTime,
-    xpReward: l.xpReward,
-    isPremium: l.isPremium,
-    isPopular: l.isPopular,
-    published: l.published,
-    sortOrder: l.sortOrder,
-    categoryId: l.categoryId,
-    publishedAt:
-      typeof l.publishedAt === "string"
-        ? l.publishedAt
-        : l.publishedAt.toISOString(),
-  };
-}
 
 export function getLessonWithCategory(lesson: DbLesson) {
   // Categories always available from memory seed ids (mirrored in Postgres seed)
@@ -164,8 +126,7 @@ export async function recordLessonOpen(userId: string, lessonId: string) {
     return progress;
   }
 
-  // One round-trip: upsert progress. History only on first open of a lesson.
-  await ensureSeeded();
+  // Read-first: avoid writes on every page view when progress already exists
   const existing = await prisma.userProgress.findUnique({
     where: { userId_lessonId: { userId, lessonId } },
     select: {
@@ -180,40 +141,72 @@ export async function recordLessonOpen(userId: string, lessonId: string) {
     },
   });
 
-  if (!existing) {
-    await prisma.lessonHistory.create({ data: { userId, lessonId } }).catch(() => null);
+  if (existing) {
+    const staleMs = Date.now() - existing.lastAccessAt.getTime();
+    // Touch at most once per 10 minutes — keeps opens cheap
+    if (staleMs < 600_000) {
+      return mapProgress(existing);
+    }
     return mapProgress(
-      await prisma.userProgress.create({
+      await prisma.userProgress.update({
+        where: { id: existing.id },
         data: {
-          userId,
-          lessonId,
-          status: "STARTED",
-          percent: 5,
+          lastAccessAt: new Date(),
+          status:
+            existing.status === "COMPLETED"
+              ? "COMPLETED"
+              : existing.percent > 5
+                ? "IN_PROGRESS"
+                : "STARTED",
         },
       })
     );
   }
 
-  // Skip write if opened recently (< 2 min) — cuts churn on soft navigations
-  const staleMs = Date.now() - existing.lastAccessAt.getTime();
-  if (staleMs < 120_000) {
-    return mapProgress(existing);
-  }
-
+  // First open: history + progress (2 writes)
+  await prisma.lessonHistory
+    .create({ data: { userId, lessonId } })
+    .catch(() => null);
   return mapProgress(
-    await prisma.userProgress.update({
-      where: { id: existing.id },
+    await prisma.userProgress.create({
       data: {
-        lastAccessAt: new Date(),
-        status:
-          existing.status === "COMPLETED"
-            ? "COMPLETED"
-            : existing.percent > 5
-              ? "IN_PROGRESS"
-              : "STARTED",
+        userId,
+        lessonId,
+        status: "STARTED",
+        percent: 5,
       },
     })
   );
+}
+
+/** Page load: progress + favorite in one round-trip pair (no history write). */
+export async function getLessonUserState(userId: string, lessonId: string) {
+  if (useMemoryDb()) {
+    const store = getStore();
+    const progress =
+      store.progress.find(
+        (p) => p.userId === userId && p.lessonId === lessonId
+      ) ?? null;
+    const fav = store.favorites.some(
+      (f) => f.userId === userId && f.lessonId === lessonId
+    );
+    return { progress, isFavorite: fav };
+  }
+
+  const [row, fav] = await Promise.all([
+    prisma.userProgress.findUnique({
+      where: { userId_lessonId: { userId, lessonId } },
+    }),
+    prisma.favorite.findUnique({
+      where: { userId_lessonId: { userId, lessonId } },
+      select: { id: true },
+    }),
+  ]);
+
+  return {
+    progress: row ? mapProgress(row) : null,
+    isFavorite: Boolean(fav),
+  };
 }
 
 export async function getLessonProgress(userId: string, lessonId: string) {
@@ -271,7 +264,6 @@ export async function updateProgress(
       progress.percent = 100;
       progress.completedAt = now;
       const user = await addXp(userId, lesson.xpReward, 1);
-      const unlocked = await evaluateAchievements(userId);
       const catLessons = store.lessons.filter(
         (l) => l.categoryId === lesson.categoryId && l.published
       );
@@ -288,7 +280,7 @@ export async function updateProgress(
       return {
         progress,
         awardedXp: lesson.xpReward,
-        unlocked,
+        unlocked: [] as string[],
         sectionComplete,
         level: user?.level ?? 1,
         totalXp: user?.xp ?? 0,
@@ -309,14 +301,9 @@ export async function updateProgress(
     };
   }
 
-  await ensureSeeded();
-  const lesson = await prisma.lesson.findUnique({ where: { id: lessonId } });
-  if (!lesson) {
-    // Fallback: try memory catalog then force-upsert stub row was seeded
-    const mem = getStore().lessons.find((l) => l.id === lessonId);
-    if (!mem) throw new Error("Урок не найден");
-    throw new Error("Каталог ещё не синхронизирован. Обновите страницу.");
-  }
+  // Catalog lives in memory with stable IDs mirrored in Postgres seed
+  const lesson = getStore().lessons.find((l) => l.id === lessonId);
+  if (!lesson) throw new Error("Урок не найден");
 
   const existing = await prisma.userProgress.findUnique({
     where: { userId_lessonId: { userId, lessonId } },
@@ -354,24 +341,31 @@ export async function updateProgress(
 
   if (status === "COMPLETED" && !wasCompleted) {
     const user = await addXp(userId, lesson.xpReward, 1);
-    const unlocked = await evaluateAchievements(userId);
-    const catLessons = await prisma.lesson.findMany({
-      where: { categoryId: lesson.categoryId, published: true },
-    });
-    const done = await prisma.userProgress.count({
-      where: {
-        userId,
-        status: "COMPLETED",
-        lessonId: { in: catLessons.map((l) => l.id) },
-      },
-    });
+    // section complete: memory catalog + one count
+    const catIds = getStore()
+      .lessons.filter(
+        (l) => l.categoryId === lesson.categoryId && l.published
+      )
+      .map((l) => l.id);
+    const done =
+      catIds.length === 0
+        ? 0
+        : await prisma.userProgress.count({
+            where: {
+              userId,
+              status: "COMPLETED",
+              lessonId: { in: catIds },
+            },
+          });
     return {
       progress,
       awardedXp: lesson.xpReward,
-      unlocked,
-      sectionComplete: catLessons.length > 0 && done >= catLessons.length,
+      unlocked: [] as string[],
+      sectionComplete: catIds.length > 0 && done >= catIds.length,
       level: user?.level ?? 1,
       totalXp: user?.xp ?? 0,
+      userId,
+      shouldEvaluateAchievements: true as const,
     };
   }
 
@@ -382,57 +376,83 @@ export async function updateProgress(
     sectionComplete: false,
     level: 0,
     totalXp: 0,
+    userId,
+    shouldEvaluateAchievements: false as const,
   };
 }
 
-export async function getContinueLesson(userId: string) {
+/** One query: continue lesson + recommendations for home. */
+export async function getHomeLearningState(userId: string, limit = 4) {
+  const published = listPublishedLessons();
   if (useMemoryDb()) {
-    const items = getStore()
-      .progress.filter(
-        (p) =>
-          p.userId === userId &&
-          (p.status === "STARTED" || p.status === "IN_PROGRESS")
-      )
+    const store = getStore();
+    const mine = store.progress
+      .filter((p) => p.userId === userId)
       .sort((a, b) => +new Date(b.lastAccessAt) - +new Date(a.lastAccessAt));
-    const top = items[0];
-    if (!top) return null;
-    const lesson = getLessonById(top.lessonId);
-    if (!lesson) return null;
-    return { lesson, progress: top };
+    const cont = mine.find(
+      (p) => p.status === "STARTED" || p.status === "IN_PROGRESS"
+    );
+    const completed = new Set(
+      mine.filter((p) => p.status === "COMPLETED").map((p) => p.lessonId)
+    );
+    const continueData =
+      cont && getLessonById(cont.lessonId)
+        ? { lesson: getLessonById(cont.lessonId)!, progress: cont }
+        : null;
+    const recommendations = published
+      .filter((l) => !completed.has(l.id))
+      .slice(0, limit);
+    return { continueData, recommendations };
   }
 
-  const top = await prisma.userProgress.findFirst({
-    where: {
-      userId,
-      status: { in: ["STARTED", "IN_PROGRESS"] },
+  const rows = await prisma.userProgress.findMany({
+    where: { userId },
+    select: {
+      lessonId: true,
+      status: true,
+      percent: true,
+      lastAccessAt: true,
+      startedAt: true,
+      completedAt: true,
+      id: true,
+      userId: true,
     },
     orderBy: { lastAccessAt: "desc" },
   });
-  if (!top) return null;
-  const lesson = getLessonById(top.lessonId);
-  if (!lesson) return null;
-  return { lesson, progress: mapProgress(top) };
+
+  const cont = rows.find(
+    (p) => p.status === "STARTED" || p.status === "IN_PROGRESS"
+  );
+  const completed = new Set(
+    rows.filter((p) => p.status === "COMPLETED").map((p) => p.lessonId)
+  );
+  const continueData =
+    cont && getLessonById(cont.lessonId)
+      ? {
+          lesson: getLessonById(cont.lessonId)!,
+          progress: mapProgress(cont),
+        }
+      : null;
+  const recommendations = published
+    .filter((l) => !completed.has(l.id))
+    .slice(0, limit);
+
+  return { continueData, recommendations };
+}
+
+export async function getContinueLesson(userId: string) {
+  const { continueData } = await getHomeLearningState(userId, 1);
+  return continueData;
 }
 
 export async function getRecommendations(userId?: string | null, limit = 4) {
-  const lessons = listPublishedLessons();
-  if (!userId) return lessons.filter((l) => l.isPopular).slice(0, limit);
-
-  if (useMemoryDb()) {
-    const completed = new Set(
-      getStore()
-        .progress.filter((p) => p.userId === userId && p.status === "COMPLETED")
-        .map((p) => p.lessonId)
-    );
-    return lessons.filter((l) => !completed.has(l.id)).slice(0, limit);
+  if (!userId) {
+    return listPublishedLessons()
+      .filter((l) => l.isPopular)
+      .slice(0, limit);
   }
-
-  const done = await prisma.userProgress.findMany({
-    where: { userId, status: "COMPLETED" },
-    select: { lessonId: true },
-  });
-  const completed = new Set(done.map((d) => d.lessonId));
-  return lessons.filter((l) => !completed.has(l.id)).slice(0, limit);
+  const { recommendations } = await getHomeLearningState(userId, limit);
+  return recommendations;
 }
 
 export async function getRecentHistory(userId: string, limit = 6) {

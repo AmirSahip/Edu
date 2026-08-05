@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
@@ -12,9 +14,8 @@ import {
   getLessonBySlug,
   listPublishedLessons,
   recordLessonOpen,
-  getLessonProgress,
+  getLessonUserState,
 } from "@/features/lessons/services/lesson.service";
-import { isFavorite } from "@/features/progress/services/favorites.service";
 import { getQuizByLessonId } from "@/features/quiz/services/quiz.service";
 import {
   getLessonRatingStats,
@@ -25,6 +26,7 @@ import { LessonRating } from "@/features/lessons/components/lesson-rating";
 import { CommentsSection } from "@/features/lessons/components/comments-section";
 import { LessonQuiz } from "@/features/quiz/components/lesson-quiz";
 import { AdBanner } from "@/features/ads/components/ad-banner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Clock, Crown } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -48,18 +50,49 @@ export async function generateMetadata({ params }: Props) {
   });
 }
 
+async function LessonSocial({
+  lessonId,
+  userId,
+}: {
+  lessonId: string;
+  userId?: string;
+}) {
+  const [ratings, comments] = await Promise.all([
+    getLessonRatingStats(lessonId, userId),
+    listComments(lessonId, userId),
+  ]);
+  return (
+    <>
+      <LessonRating
+        lessonId={lessonId}
+        average={ratings.average}
+        count={ratings.count}
+        myRating={ratings.myRating}
+        canRate={Boolean(userId)}
+      />
+      <CommentsSection
+        lessonId={lessonId}
+        comments={comments}
+        canComment={Boolean(userId)}
+      />
+    </>
+  );
+}
+
 export default async function LessonPage({ params }: Props) {
   const { slug } = await params;
   const lesson = getLessonBySlug(slug);
   if (!lesson) notFound();
 
   const user = await getOptionalUser();
-  let progress = null as Awaited<ReturnType<typeof getLessonProgress>>;
+  let progress = null as Awaited<
+    ReturnType<typeof getLessonUserState>
+  >["progress"];
   let fav = false;
+  let dbUserId: string | undefined;
 
   if (user?.id) {
-    // Ensure user row exists before FK writes (avoids Prisma errors + retries)
-    await ensureUserFromSession({
+    const dbUser = await ensureUserFromSession({
       id: user.id,
       email: user.email,
       name: user.name,
@@ -67,19 +100,20 @@ export default async function LessonPage({ params }: Props) {
       role: user.role,
       subscription: user.subscription,
     });
+    dbUserId = dbUser.id;
 
-    const [opened, favorite] = await Promise.all([
-      recordLessonOpen(user.id, lesson.id),
-      isFavorite(user.id, lesson.id),
-    ]);
-    progress = opened;
-    fav = favorite;
+    const state = await getLessonUserState(dbUser.id, lesson.id);
+    progress = state.progress;
+    fav = state.isFavorite;
+
+    // Track open after paint — doesn't block HTML
+    after(() => {
+      void recordLessonOpen(dbUser.id, lesson.id);
+    });
   }
 
   const locked = !canAccessPremium(user?.subscription, lesson.isPremium);
   const quiz = getQuizByLessonId(lesson.id);
-  const ratings = getLessonRatingStats(lesson.id, user?.id);
-  const comments = listComments(lesson.id, user?.id);
   const hideAds = user?.subscription === "PREMIUM";
 
   return (
@@ -145,19 +179,16 @@ export default async function LessonPage({ params }: Props) {
         />
       ) : null}
 
-      <LessonRating
-        lessonId={lesson.id}
-        average={ratings.average}
-        count={ratings.count}
-        myRating={ratings.myRating}
-        canRate={Boolean(user)}
-      />
-
-      <CommentsSection
-        lessonId={lesson.id}
-        comments={comments}
-        canComment={Boolean(user)}
-      />
+      <Suspense
+        fallback={
+          <div className="space-y-4">
+            <Skeleton className="h-32 w-full max-w-3xl" />
+            <Skeleton className="h-48 w-full max-w-3xl" />
+          </div>
+        }
+      >
+        <LessonSocial lessonId={lesson.id} userId={dbUserId} />
+      </Suspense>
     </article>
   );
 }

@@ -70,7 +70,7 @@ export function LessonActions({
           }
         >
           <CheckCircle2 className="h-4 w-4" />
-          Завершить
+          {pending ? "Сохраняем…" : "Завершить"}
         </Button>
         <Button
           variant="outline"

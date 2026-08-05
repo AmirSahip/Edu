@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
 import { useMemoryDb } from "@/lib/db/config";
-import { ensureSeeded } from "@/lib/db/seed-prisma";
 import { getStore, uid } from "@/lib/db/store";
 import { getLessonById } from "@/features/lessons/services/lesson.service";
 
@@ -35,7 +34,6 @@ export async function toggleFavorite(userId: string, lessonId: string) {
     return true;
   }
 
-  await ensureSeeded();
   const existing = await prisma.favorite.findUnique({
     where: { userId_lessonId: { userId, lessonId } },
   });

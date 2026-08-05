@@ -21,6 +21,7 @@ export function LessonRating({
 }) {
   const [hover, setHover] = useState(0);
   const [value, setValue] = useState(myRating ?? 0);
+  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
 
@@ -31,6 +32,7 @@ export function LessonRating({
       </h2>
       <p className="mt-1 text-sm text-slate-500">
         Средняя оценка: {average || "—"} ({count})
+        {pending ? " · сохраняем…" : null}
       </p>
       <div className="mt-3 flex gap-1">
         {[1, 2, 3, 4, 5].map((n) => (
@@ -43,8 +45,13 @@ export function LessonRating({
             onMouseLeave={() => setHover(0)}
             onClick={() =>
               start(async () => {
+                setError(null);
                 setValue(n);
-                await rateLessonAction(lessonId, n);
+                const res = await rateLessonAction(lessonId, n);
+                if (!res.ok) {
+                  setError(res.error);
+                  return;
+                }
                 router.refresh();
               })
             }
@@ -60,6 +67,9 @@ export function LessonRating({
           </button>
         ))}
       </div>
+      {error ? (
+        <p className="mt-2 text-xs text-red-500">{error}</p>
+      ) : null}
       {!canRate ? (
         <p className="mt-2 text-xs text-slate-400">Войдите, чтобы оценить урок</p>
       ) : null}

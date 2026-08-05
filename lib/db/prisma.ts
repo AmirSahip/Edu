@@ -6,9 +6,13 @@ function datasourceUrl() {
   const url = process.env.DATABASE_URL;
   if (!url) return undefined;
   // Serverless: one connection per instance; keep pool tiny with PgBouncer
-  if (url.includes("connection_limit=")) return url;
   const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}connection_limit=1&pool_timeout=10`;
+  const extras: string[] = [];
+  if (!url.includes("connection_limit=")) extras.push("connection_limit=1");
+  if (!url.includes("pool_timeout=")) extras.push("pool_timeout=8");
+  if (!url.includes("connect_timeout=")) extras.push("connect_timeout=8");
+  if (!extras.length) return url;
+  return `${url}${sep}${extras.join("&")}`;
 }
 
 export const prisma =

@@ -1,7 +1,13 @@
 import bcrypt from "bcryptjs";
+import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
 import { useMemoryDb } from "@/lib/db/config";
-import { ensureSeeded } from "@/lib/db/seed-prisma";
+import {
+  getCachedUser,
+  getCachedUserByEmail,
+  setCachedUser,
+  invalidateUserCache,
+} from "@/lib/db/user-cache";
 import { getStore, todayKey, uid } from "@/lib/db/store";
 import {
   levelFromXp,
@@ -52,22 +58,33 @@ export async function findUserByEmail(email: string) {
       null
     );
   }
+  const cached = getCachedUserByEmail(email);
+  if (cached) return cached;
   const u = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
   });
-  return u ? mapUser(u) : null;
+  if (!u) return null;
+  const mapped = mapUser(u);
+  setCachedUser(mapped);
+  return mapped;
 }
 
 export async function findUserById(id: string) {
   if (useMemoryDb()) {
     return getStore().users.find((u) => u.id === id) ?? null;
   }
+  const cached = getCachedUser(id);
+  if (cached) return cached;
   const u = await prisma.user.findUnique({ where: { id } });
-  return u ? mapUser(u) : null;
+  if (!u) return null;
+  const mapped = mapUser(u);
+  setCachedUser(mapped);
+  return mapped;
 }
 
 /**
  * Ensure JWT subject exists in persistent store (Postgres or memory).
+ * Cached ~90s per instance to avoid extra SELECT on every page.
  */
 export async function ensureUserFromSession(input: {
   id: string;
@@ -91,7 +108,7 @@ export async function ensureUserFromSession(input: {
       id: input.id,
       email,
       name: input.name?.trim() || "Ученик",
-      passwordHash: await bcrypt.hash(uid("tmp"), 8),
+      passwordHash: await bcrypt.hash(uid("tmp"), 6),
       image: input.image ?? null,
       role: input.role === "ADMIN" ? "ADMIN" : "USER",
       subscription: input.subscription === "PREMIUM" ? "PREMIUM" : "FREE",
@@ -107,28 +124,54 @@ export async function ensureUserFromSession(input: {
     return user;
   }
 
-  // User table only — no catalog seed required
+  const cached = getCachedUser(input.id);
+  if (cached) return cached;
+
   const email = (input.email ?? `${input.id}@session.local`).toLowerCase();
 
   const byId = await prisma.user.findUnique({ where: { id: input.id } });
-  if (byId) return mapUser(byId);
+  if (byId) {
+    const mapped = mapUser(byId);
+    setCachedUser(mapped);
+    return mapped;
+  }
 
-  const byEmail = await prisma.user.findUnique({ where: { email } });
-  if (byEmail) return mapUser(byEmail);
+  if (input.email) {
+    const byEmail = await prisma.user.findUnique({ where: { email } });
+    if (byEmail) {
+      const mapped = mapUser(byEmail);
+      setCachedUser(mapped);
+      return mapped;
+    }
+  }
 
   const created = await prisma.user.create({
     data: {
       id: input.id,
       email,
       name: input.name?.trim() || "Ученик",
-      passwordHash: await bcrypt.hash(uid("tmp"), 8),
+      passwordHash: await bcrypt.hash(uid("tmp"), 6),
       image: input.image ?? null,
       role: input.role === "ADMIN" ? "ADMIN" : "USER",
       subscription: input.subscription === "PREMIUM" ? "PREMIUM" : "FREE",
     },
   });
-  return mapUser(created);
+  const mapped = mapUser(created);
+  setCachedUser(mapped);
+  return mapped;
 }
+
+/** Dedupes within one RSC render (layout + page). */
+export const ensureUserCached = cache(
+  async (input: {
+    id: string;
+    email?: string | null;
+    name?: string | null;
+    image?: string | null;
+    role?: Role | string;
+    subscription?: SubscriptionTier | string;
+  }) => ensureUserFromSession(input)
+);
 
 export async function verifyUser(email: string, password: string) {
   const user = await findUserByEmail(email);
@@ -183,7 +226,9 @@ export async function createUser(input: {
       subscription: "FREE",
     },
   });
-  return mapUser(created);
+  const mapped = mapUser(created);
+  setCachedUser(mapped);
+  return mapped;
 }
 
 export async function touchDailyActivity(userId: string) {
@@ -199,7 +244,6 @@ export async function touchDailyActivity(userId: string) {
     else user.streak = 1;
     user.lastActiveDate = today;
     user.updatedAt = new Date().toISOString();
-    await evaluateAchievements(userId);
     return user;
   }
 
@@ -212,7 +256,11 @@ export async function touchDailyActivity(userId: string) {
     ? user.lastActiveDate.toISOString().slice(0, 10)
     : null;
 
-  if (last === today) return mapUser(user);
+  if (last === today) {
+    const mapped = mapUser(user);
+    setCachedUser(mapped);
+    return mapped;
+  }
 
   const streak = last === yesterday ? user.streak + 1 : 1;
   const updated = await prisma.user.update({
@@ -222,10 +270,15 @@ export async function touchDailyActivity(userId: string) {
       lastActiveDate: new Date(`${today}T12:00:00.000Z`),
     },
   });
-  await evaluateAchievements(userId);
-  return mapUser(updated);
+  const mapped = mapUser(updated);
+  setCachedUser(mapped);
+  return mapped;
 }
 
+/**
+ * Fast XP path: at most 2 queries in parallel.
+ * Achievements evaluated separately (defer with after()).
+ */
 export async function addXp(
   userId: string,
   amount: number,
@@ -253,42 +306,62 @@ export async function addXp(
     day.xpEarned += amount;
     day.lessonsCompleted += lessonsCompleted;
     await touchDailyActivity(userId);
-    await evaluateAchievements(userId);
     return user;
   }
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return null;
 
+  const today = todayKey();
+  const yesterday = todayKey(new Date(Date.now() - 86400000));
+  const last = user.lastActiveDate
+    ? user.lastActiveDate.toISOString().slice(0, 10)
+    : null;
+
   const xp = user.xp + amount;
   const level = levelFromXp(xp);
-  const updated = await prisma.user.update({
-    where: { id: userId },
-    data: { xp, level },
-  });
+  const streakData =
+    last === today
+      ? {}
+      : {
+          streak: last === yesterday ? user.streak + 1 : 1,
+          lastActiveDate: new Date(`${today}T12:00:00.000Z`),
+        };
 
-  const today = new Date(`${todayKey()}T00:00:00.000Z`);
-  await prisma.dailyStat.upsert({
-    where: {
-      userId_date: { userId, date: today },
-    },
-    create: {
-      userId,
-      date: today,
-      xpEarned: amount,
-      lessonsCompleted,
-    },
-    update: {
-      xpEarned: { increment: amount },
-      lessonsCompleted: { increment: lessonsCompleted },
-    },
-  });
+  const todayDate = new Date(`${today}T00:00:00.000Z`);
 
-  await touchDailyActivity(userId);
-  await evaluateAchievements(userId);
-  return mapUser(updated);
+  const [updated] = await Promise.all([
+    prisma.user.update({
+      where: { id: userId },
+      data: { xp, level, ...streakData },
+    }),
+    prisma.dailyStat.upsert({
+      where: {
+        userId_date: { userId, date: todayDate },
+      },
+      create: {
+        userId,
+        date: todayDate,
+        xpEarned: amount,
+        lessonsCompleted,
+      },
+      update: {
+        xpEarned: { increment: amount },
+        lessonsCompleted: { increment: lessonsCompleted },
+      },
+    }),
+  ]);
+
+  invalidateUserCache(userId);
+  const mapped = mapUser(updated);
+  setCachedUser(mapped);
+  return mapped;
 }
 
+/**
+ * Cheap achievement check using in-memory catalog + few counts.
+ * Safe to run after response (after()).
+ */
 export async function evaluateAchievements(userId: string) {
   if (useMemoryDb()) {
     const store = getStore();
@@ -338,34 +411,48 @@ export async function evaluateAchievements(userId: string) {
     return unlocked;
   }
 
-  await ensureSeeded();
-  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const store = getStore();
+  const achievements = store.achievements;
+  if (!achievements.length) return [];
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { xp: true, streak: true },
+  });
   if (!user) return [];
 
-  const completed = await prisma.userProgress.count({
-    where: { userId, status: "COMPLETED" },
-  });
-  const words = await prisma.userWord.count({ where: { userId } });
-  const tensesCat = await prisma.category.findUnique({
-    where: { slug: "tenses" },
-    include: { lessons: { where: { published: true } } },
-  });
-  let allTensesDone = false;
-  if (tensesCat && tensesCat.lessons.length > 0) {
-    const done = await prisma.userProgress.count({
-      where: {
-        userId,
-        status: "COMPLETED",
-        lessonId: { in: tensesCat.lessons.map((l) => l.id) },
-      },
-    });
-    allTensesDone = done >= tensesCat.lessons.length;
-  }
+  const tensesCat = store.categories.find((c) => c.slug === "tenses");
+  const tenseLessonIds = tensesCat
+    ? store.lessons
+        .filter((l) => l.categoryId === tensesCat.id && l.published)
+        .map((l) => l.id)
+    : [];
 
-  const achievements = await prisma.achievement.findMany();
-  const existing = await prisma.userAchievement.findMany({ where: { userId } });
+  const [completed, words, existing, tenseDone] = await Promise.all([
+    prisma.userProgress.count({
+      where: { userId, status: "COMPLETED" },
+    }),
+    prisma.userWord.count({ where: { userId } }),
+    prisma.userAchievement.findMany({
+      where: { userId },
+      select: { achievementId: true },
+    }),
+    tenseLessonIds.length
+      ? prisma.userProgress.count({
+          where: {
+            userId,
+            status: "COMPLETED",
+            lessonId: { in: tenseLessonIds },
+          },
+        })
+      : Promise.resolve(0),
+  ]);
+
+  const allTensesDone =
+    tenseLessonIds.length > 0 && tenseDone >= tenseLessonIds.length;
   const existingIds = new Set(existing.map((e) => e.achievementId));
   const unlocked: string[] = [];
+  const toCreate: { userId: string; achievementId: string }[] = [];
 
   for (const ach of achievements) {
     if (existingIds.has(ach.id)) continue;
@@ -377,11 +464,16 @@ export async function evaluateAchievements(userId: string) {
     if (ach.slug === "50-lessons") ok = completed >= 50;
     if (ach.slug === "all-tenses") ok = allTensesDone;
     if (ok) {
-      await prisma.userAchievement.create({
-        data: { userId, achievementId: ach.id },
-      });
+      toCreate.push({ userId, achievementId: ach.id });
       unlocked.push(ach.slug);
     }
+  }
+
+  if (toCreate.length) {
+    await prisma.userAchievement.createMany({
+      data: toCreate,
+      skipDuplicates: true,
+    });
   }
   return unlocked;
 }

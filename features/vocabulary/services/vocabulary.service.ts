@@ -1,5 +1,4 @@
 import { getStore, uid } from "@/lib/db/store";
-import { evaluateAchievements } from "@/features/auth/services/user.service";
 
 export function listWords(query?: string) {
   const q = query?.trim().toLowerCase() ?? "";
@@ -41,7 +40,6 @@ export async function saveWordForUser(userId: string, wordId: string) {
     createdAt: new Date().toISOString(),
   };
   store.userWords.push(entry);
-  await evaluateAchievements(userId);
   return entry;
 }
 
