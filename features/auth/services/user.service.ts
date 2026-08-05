@@ -52,7 +52,6 @@ export async function findUserByEmail(email: string) {
       null
     );
   }
-  await ensureSeeded();
   const u = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
   });
@@ -63,7 +62,6 @@ export async function findUserById(id: string) {
   if (useMemoryDb()) {
     return getStore().users.find((u) => u.id === id) ?? null;
   }
-  await ensureSeeded();
   const u = await prisma.user.findUnique({ where: { id } });
   return u ? mapUser(u) : null;
 }
@@ -109,7 +107,7 @@ export async function ensureUserFromSession(input: {
     return user;
   }
 
-  await ensureSeeded();
+  // User table only — no catalog seed required
   const email = (input.email ?? `${input.id}@session.local`).toLowerCase();
 
   const byId = await prisma.user.findUnique({ where: { id: input.id } });
@@ -173,7 +171,6 @@ export async function createUser(input: {
     return user;
   }
 
-  await ensureSeeded();
   const exists = await prisma.user.findUnique({ where: { email } });
   if (exists) throw new Error("Пользователь с таким email уже существует");
 
@@ -206,7 +203,6 @@ export async function touchDailyActivity(userId: string) {
     return user;
   }
 
-  await ensureSeeded();
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return null;
 
@@ -261,7 +257,6 @@ export async function addXp(
     return user;
   }
 
-  await ensureSeeded();
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return null;
 

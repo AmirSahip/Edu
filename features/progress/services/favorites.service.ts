@@ -10,7 +10,6 @@ export async function isFavorite(userId: string, lessonId: string) {
       (f) => f.userId === userId && f.lessonId === lessonId
     );
   }
-  await ensureSeeded();
   const row = await prisma.favorite.findUnique({
     where: { userId_lessonId: { userId, lessonId } },
   });
@@ -60,7 +59,6 @@ export async function listFavorites(userId: string) {
       .filter(Boolean);
   }
 
-  await ensureSeeded();
   const favs = await prisma.favorite.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },

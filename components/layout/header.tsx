@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { auth } from "@/features/auth/server/auth";
+import type { Session } from "next-auth";
 import { MobileSidebar } from "@/components/sidebar/mobile-sidebar";
 import { SearchBar } from "@/components/layout/search-bar";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -7,9 +7,7 @@ import { logoutAction } from "@/features/auth/actions/auth.actions";
 import { Button } from "@/components/ui/button";
 import { SITE_NAME } from "@/lib/constants";
 
-export async function Header() {
-  const session = await auth();
-
+export function Header({ session }: { session: Session | null }) {
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/80">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6">

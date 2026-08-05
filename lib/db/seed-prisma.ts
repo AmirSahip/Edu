@@ -3,13 +3,23 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { createSeedStore } from "@/lib/db/seed";
 
+const globalSeed = globalThis as unknown as {
+  __catalogSeeded?: boolean;
+  __catalogSeedPromise?: Promise<{ seeded: boolean }>;
+};
+
 /**
- * Upserts catalog + demo users into Postgres. Idempotent.
- * No interactive transactions (PgBouncer/Supabase pooler incompatible).
+ * Upserts catalog into Postgres once. Idempotent.
+ * Avoid interactive $transaction (breaks on Supabase pooler).
  */
 export async function seedDatabaseIfNeeded() {
+  if (globalSeed.__catalogSeeded) return { seeded: false };
+
   const lessonCount = await prisma.lesson.count();
-  if (lessonCount > 0) return { seeded: false };
+  if (lessonCount > 0) {
+    globalSeed.__catalogSeeded = true;
+    return { seeded: false };
+  }
 
   const seed = createSeedStore();
   const passwordHash = bcrypt.hashSync("password123", 10);
@@ -165,18 +175,20 @@ export async function seedDatabaseIfNeeded() {
     });
   }
 
+  globalSeed.__catalogSeeded = true;
   return { seeded: true };
 }
 
-let seedPromise: Promise<{ seeded: boolean }> | null = null;
-
-/** Deduped bootstrap for serverless cold starts */
+/** Deduped per-instance; no-op after first success */
 export function ensureSeeded() {
-  if (!seedPromise) {
-    seedPromise = seedDatabaseIfNeeded().catch((err) => {
-      seedPromise = null;
+  if (globalSeed.__catalogSeeded) {
+    return Promise.resolve({ seeded: false });
+  }
+  if (!globalSeed.__catalogSeedPromise) {
+    globalSeed.__catalogSeedPromise = seedDatabaseIfNeeded().catch((err) => {
+      globalSeed.__catalogSeedPromise = undefined;
       throw err;
     });
   }
-  return seedPromise;
+  return globalSeed.__catalogSeedPromise;
 }

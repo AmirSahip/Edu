@@ -3,12 +3,16 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import { JsonLd } from "@/components/seo/json-ld";
 import { breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
-import { getOptionalUser, canAccessPremium } from "@/features/auth/services/session";
+import {
+  getOptionalUser,
+  canAccessPremium,
+} from "@/features/auth/services/session";
+import { ensureUserFromSession } from "@/features/auth/services/user.service";
 import {
   getLessonBySlug,
   listPublishedLessons,
   recordLessonOpen,
-  getUserProgress,
+  getLessonProgress,
 } from "@/features/lessons/services/lesson.service";
 import { isFavorite } from "@/features/progress/services/favorites.service";
 import { getQuizByLessonId } from "@/features/quiz/services/quiz.service";
@@ -50,17 +54,32 @@ export default async function LessonPage({ params }: Props) {
   if (!lesson) notFound();
 
   const user = await getOptionalUser();
-  if (user) {
-    await recordLessonOpen(user.id, lesson.id);
+  let progress = null as Awaited<ReturnType<typeof getLessonProgress>>;
+  let fav = false;
+
+  if (user?.id) {
+    // Ensure user row exists before FK writes (avoids Prisma errors + retries)
+    await ensureUserFromSession({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      image: user.image,
+      role: user.role,
+      subscription: user.subscription,
+    });
+
+    const [opened, favorite] = await Promise.all([
+      recordLessonOpen(user.id, lesson.id),
+      isFavorite(user.id, lesson.id),
+    ]);
+    progress = opened;
+    fav = favorite;
   }
 
-  const progressList = user ? await getUserProgress(user.id) : [];
-  const progress = progressList.find((p) => p.lessonId === lesson.id) ?? null;
   const locked = !canAccessPremium(user?.subscription, lesson.isPremium);
   const quiz = getQuizByLessonId(lesson.id);
   const ratings = getLessonRatingStats(lesson.id, user?.id);
   const comments = listComments(lesson.id, user?.id);
-  const fav = user ? await isFavorite(user.id, lesson.id) : false;
   const hideAds = user?.subscription === "PREMIUM";
 
   return (
@@ -107,7 +126,9 @@ export default async function LessonPage({ params }: Props) {
         isLocked={locked}
       />
 
-      {!hideAds ? <AdBanner size="responsive" className="min-h-[90px] xl:hidden" /> : null}
+      {!hideAds ? (
+        <AdBanner size="responsive" className="min-h-[90px] xl:hidden" />
+      ) : null}
 
       {!locked ? (
         <div className="max-w-3xl whitespace-pre-line rounded-2xl border border-slate-200 bg-white p-6 leading-8 text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:p-8">

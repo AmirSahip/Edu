@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
 import { useMemoryDb } from "@/lib/db/config";
-import { ensureSeeded } from "@/lib/db/seed-prisma";
 import {
   ensureUserFromSession,
   getPublicUser,
@@ -24,12 +23,11 @@ export async function getDashboardData(sessionUser: {
   const user = await ensureUserFromSession(sessionUser);
   const userId = user.id;
 
-  const completion = await getCourseCompletion(userId);
-  const history = await getRecentHistory(userId, 6);
-  const favorites = await listFavorites(userId);
-
-  // Fresh user stats from source of truth
-  const fresh = (await ensureUserFromSession(sessionUser))!;
+  const [completion, history, favorites] = await Promise.all([
+    getCourseCompletion(userId),
+    getRecentHistory(userId, 6),
+    listFavorites(userId),
+  ]);
 
   let allAchievements: {
     id: string;
@@ -75,7 +73,6 @@ export async function getDashboardData(sessionUser: {
       });
     }
   } else {
-    await ensureSeeded();
     const [defs, unlocked, daily] = await Promise.all([
       prisma.achievement.findMany(),
       prisma.userAchievement.findMany({
@@ -112,9 +109,7 @@ export async function getDashboardData(sessionUser: {
 
     for (let i = 13; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-      const found = daily.find(
-        (x) => x.date.toISOString().slice(0, 10) === d
-      );
+      const found = daily.find((x) => x.date.toISOString().slice(0, 10) === d);
       days.push({
         date: d,
         xpEarned: found?.xpEarned ?? 0,
@@ -122,6 +117,9 @@ export async function getDashboardData(sessionUser: {
       });
     }
   }
+
+  // Single re-read user for fresh XP after parallel work
+  const fresh = (await ensureUserFromSession(sessionUser)) ?? user;
 
   return {
     user: getPublicUser(fresh),

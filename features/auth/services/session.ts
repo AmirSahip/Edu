@@ -1,7 +1,11 @@
+import { cache } from "react";
 import { auth } from "@/features/auth/server/auth";
 
+/** Dedupes auth() within a single RSC request (layout + header + page). */
+export const getSession = cache(async () => auth());
+
 export async function requireUser() {
-  const session = await auth();
+  const session = await getSession();
   if (!session?.user?.id) {
     throw new Error("UNAUTHORIZED");
   }
@@ -9,7 +13,7 @@ export async function requireUser() {
 }
 
 export async function getOptionalUser() {
-  const session = await auth();
+  const session = await getSession();
   return session?.user ?? null;
 }
 
