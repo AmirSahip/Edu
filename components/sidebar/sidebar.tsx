@@ -3,7 +3,7 @@ import { GraduationCap } from "lucide-react";
 import { SITE_NAME } from "@/lib/constants";
 import { SidebarNav } from "@/components/sidebar/sidebar-nav";
 
-export function Sidebar() {
+export function Sidebar({ isAdmin }: { isAdmin?: boolean }) {
   return (
     <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col border-r border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
       <div className="flex h-16 items-center gap-3 border-b border-slate-200/80 px-5 dark:border-slate-800">
@@ -21,8 +21,8 @@ export function Sidebar() {
           </div>
         </Link>
       </div>
-      <div className="flex-1 overflow-y-auto pt-4 scrollbar-thin">
-        <SidebarNav />
+      <div className="flex-1 overflow-y-auto pt-4">
+        <SidebarNav isAdmin={isAdmin} />
       </div>
     </aside>
   );

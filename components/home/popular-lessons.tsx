@@ -1,9 +1,18 @@
-import { getPopularLessons } from "@/data/lessons";
 import { LessonCard } from "@/components/cards/lesson-card";
 
-export function PopularLessons() {
-  const lessons = getPopularLessons();
-
+export function PopularLessons({
+  lessons,
+}: {
+  lessons: {
+    id: string;
+    slug: string;
+    title: string;
+    description: string;
+    level: string;
+    readingTime: number;
+    isPremium?: boolean;
+  }[];
+}) {
   return (
     <section className="mt-14" aria-labelledby="popular-lessons-heading">
       <div className="mb-6">

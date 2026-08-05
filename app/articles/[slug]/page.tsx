@@ -1,25 +1,26 @@
 import { notFound } from "next/navigation";
 import { Clock } from "lucide-react";
-import { getAllArticles, getArticleBySlug } from "@/data/articles";
+import { getStore } from "@/lib/db/store";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { JsonLd } from "@/components/seo/json-ld";
 import { articleJsonLd, breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 
-interface ArticlePageProps {
+export const dynamic = "force-dynamic";
+
+interface Props {
   params: Promise<{ slug: string }>;
 }
 
 export async function generateStaticParams() {
-  return getAllArticles().map((article) => ({ slug: article.slug }));
+  return getStore().articles.map((a) => ({ slug: a.slug }));
 }
 
-export async function generateMetadata({ params }: ArticlePageProps) {
+export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = getStore().articles.find((a) => a.slug === slug);
   if (!article) return {};
-
   return buildMetadata({
     title: article.title,
     description: article.description,
@@ -28,9 +29,9 @@ export async function generateMetadata({ params }: ArticlePageProps) {
   });
 }
 
-export default async function ArticlePage({ params }: ArticlePageProps) {
+export default async function ArticlePage({ params }: Props) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = getStore().articles.find((a) => a.slug === slug && a.published);
   if (!article) notFound();
 
   return (
@@ -62,22 +63,15 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
           {article.title}
         </h1>
-        <p className="mt-4 text-lg leading-relaxed text-slate-600 dark:text-slate-300">
+        <p className="mt-4 text-lg text-slate-600 dark:text-slate-300">
           {article.description}
         </p>
         <p className="mt-4 text-sm text-slate-500">
           {article.author} · {formatDate(article.publishedAt)}
         </p>
       </header>
-      <div className="prose-like max-w-3xl rounded-2xl border border-slate-200/80 bg-white p-6 leading-relaxed text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:p-8">
-        <h2 className="mb-3 text-xl font-semibold text-slate-900 dark:text-white">
-          Содержание
-        </h2>
-        <p className="text-base leading-8">{article.content}</p>
-        <p className="mt-6 text-base leading-8">
-          Это демонстрационная статья. В продакшене здесь будет полный материал
-          с примерами, списками и внутренними ссылками на связанные уроки.
-        </p>
+      <div className="max-w-3xl rounded-2xl border border-slate-200/80 bg-white p-6 leading-8 text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 sm:p-8">
+        <p>{article.content}</p>
       </div>
     </article>
   );

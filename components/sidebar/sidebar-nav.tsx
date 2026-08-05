@@ -2,17 +2,62 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { navigation } from "@/data/navigation";
+import {
+  BookOpen,
+  CaseSensitive,
+  CircleHelp,
+  Crown,
+  Headphones,
+  Heart,
+  Home,
+  LayoutDashboard,
+  Library,
+  MessagesSquare,
+  NotebookPen,
+  Puzzle,
+  ScrollText,
+  Shield,
+  Star,
+  TrendingUp,
+  Bookmark,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getIcon } from "@/components/sidebar/icons";
 
-export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+const learningNav = [
+  { title: "Главная", href: "/", icon: Home },
+  { title: "Кабинет", href: "/dashboard", icon: LayoutDashboard },
+  { title: "Грамматика", href: "/grammar", icon: BookOpen },
+  { title: "Фонетика", href: "/phonetics", icon: CaseSensitive },
+  { title: "Лексика", href: "/vocabulary", icon: Library },
+  { title: "Словарь", href: "/dictionary", icon: NotebookPen },
+  { title: "Мой словарь", href: "/my-vocabulary", icon: Bookmark },
+  { title: "Фразы", href: "/phrases", icon: MessagesSquare },
+  { title: "Аудирование", href: "/listening", icon: Headphones },
+  { title: "Времена", href: "/tenses", icon: ScrollText },
+  { title: "Уровни A1–C2", href: "/levels", icon: TrendingUp },
+  { title: "Упражнения", href: "/exercises", icon: Puzzle },
+  { title: "Тесты", href: "/tests", icon: CircleHelp },
+  { title: "Избранное", href: "/favorites", icon: Heart },
+  { title: "Статьи", href: "/articles", icon: Star },
+  { title: "Premium", href: "/pricing", icon: Crown },
+];
+
+export function SidebarNav({
+  onNavigate,
+  isAdmin,
+}: {
+  onNavigate?: () => void;
+  isAdmin?: boolean;
+}) {
   const pathname = usePathname();
+  const items = isAdmin
+    ? [...learningNav, { title: "Админка", href: "/admin", icon: Shield }]
+    : learningNav;
 
   return (
     <nav aria-label="Основная навигация" className="flex flex-col gap-1 px-3 pb-6">
-      {navigation.map((item) => {
-        const Icon = getIcon(item.icon);
+      {items.map((item) => {
+        const Icon = item.icon;
         const isActive =
           item.href === "/"
             ? pathname === "/"
@@ -27,13 +72,15 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
               isActive
                 ? "bg-teal-600 text-white shadow-sm shadow-teal-600/25"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 hover:translate-x-0.5 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                : "text-slate-600 hover:translate-x-0.5 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
             )}
           >
             <Icon
               className={cn(
                 "h-[18px] w-[18px] shrink-0 transition-transform duration-200 group-hover:scale-110",
-                isActive ? "text-white" : "text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400"
+                isActive
+                  ? "text-white"
+                  : "text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400"
               )}
             />
             <span className="truncate">{item.title}</span>

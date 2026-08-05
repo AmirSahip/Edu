@@ -108,3 +108,35 @@ export function articleJsonLd(article: {
     inLanguage: "ru-RU",
   };
 }
+
+export function courseJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Course",
+    name: `${SITE_NAME} — Английский язык`,
+    description: SITE_DESCRIPTION,
+    provider: {
+      "@type": "Organization",
+      name: SITE_NAME,
+      url: SITE_URL,
+    },
+    educationalLevel: "Beginner to Advanced",
+    inLanguage: ["en", "ru"],
+    isAccessibleForFree: true,
+  };
+}
+
+export function faqJsonLd(items: { question: string; answer: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
+}

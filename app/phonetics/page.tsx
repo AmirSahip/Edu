@@ -1,16 +1,5 @@
-import { SectionPage } from "@/components/sections/section-page";
-import { pageContents } from "@/data/pages";
-import { buildMetadata } from "@/lib/seo";
+import { createCategoryPage } from "@/features/lessons/server/category-page";
 
-const slug = "phonetics" as const;
-const page = pageContents[slug];
-
-export const metadata = buildMetadata({
-  title: page.title,
-  description: page.description,
-  path: `/${slug}`,
-});
-
-export default function PhoneticsPage() {
-  return <SectionPage slug={slug} />;
-}
+const { metadata, Page } = createCategoryPage("phonetics");
+export { metadata };
+export default Page;

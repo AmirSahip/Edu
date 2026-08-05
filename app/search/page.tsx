@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { searchContent } from "@/data/search";
+import { searchAll } from "@/features/search/services/search.service";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -13,34 +13,38 @@ import { buildMetadata } from "@/lib/seo";
 
 export const metadata = buildMetadata({
   title: "Поиск",
-  description: "Поиск уроков и статей по изучению английского языка.",
+  description: "Поиск уроков, статей, слов, фраз и категорий.",
   path: "/search",
   noIndex: true,
 });
 
-interface SearchPageProps {
-  searchParams: Promise<{ q?: string }>;
-}
+export const dynamic = "force-dynamic";
 
 const typeLabels = {
   lesson: "Урок",
   article: "Статья",
-  section: "Раздел",
+  word: "Слово",
+  phrase: "Фраза",
+  category: "Раздел",
 } as const;
 
-export default async function SearchPage({ searchParams }: SearchPageProps) {
+export default async function SearchPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const { q = "" } = await searchParams;
-  const results = searchContent(q);
+  const results = searchAll(q);
 
   return (
     <>
       <Breadcrumbs items={[{ label: "Поиск" }]} />
       <header className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
           Поиск
         </h1>
         <p className="mt-2 text-slate-500">
-          Найдите уроки, статьи и разделы портала.
+          Уроки, статьи, слова, фразы и категории
         </p>
         <div className="mt-5 max-w-xl">
           <SearchBar defaultValue={q} />
@@ -48,35 +52,29 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       </header>
 
       {!q ? (
-        <p className="text-slate-500">Введите запрос, чтобы начать поиск.</p>
+        <p className="text-slate-500">Введите запрос.</p>
       ) : results.length === 0 ? (
-        <p className="text-slate-500">
-          По запросу «{q}» ничего не найдено. Попробуйте другое слово.
-        </p>
+        <p className="text-slate-500">По запросу «{q}» ничего не найдено.</p>
       ) : (
-        <section aria-live="polite">
-          <p className="mb-4 text-sm text-slate-500">
-            Найдено результатов: {results.length}
-          </p>
-          <div className="grid gap-3">
-            {results.map((result) => (
-              <Link key={result.id} href={result.href} className="block">
-                <Card className="hover:border-teal-200 dark:hover:border-teal-800">
-                  <CardHeader className="py-4">
-                    <div className="mb-2 flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary">{typeLabels[result.type]}</Badge>
-                      {result.level ? (
-                        <Badge variant="level">{result.level}</Badge>
-                      ) : null}
-                    </div>
-                    <CardTitle className="text-base">{result.title}</CardTitle>
-                    <CardDescription>{result.description}</CardDescription>
-                  </CardHeader>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
+        <div className="grid gap-3">
+          <p className="text-sm text-slate-500">Найдено: {results.length}</p>
+          {results.map((result) => (
+            <Link key={result.id} href={result.href}>
+              <Card className="hover:border-teal-200 dark:hover:border-teal-800">
+                <CardHeader className="py-4">
+                  <div className="mb-2 flex gap-2">
+                    <Badge variant="secondary">{typeLabels[result.type]}</Badge>
+                    {result.meta ? (
+                      <Badge variant="level">{result.meta}</Badge>
+                    ) : null}
+                  </div>
+                  <CardTitle className="text-base">{result.title}</CardTitle>
+                  <CardDescription>{result.description}</CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
+          ))}
+        </div>
       )}
     </>
   );

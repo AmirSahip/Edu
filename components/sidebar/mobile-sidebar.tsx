@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { SidebarNav } from "@/components/sidebar/sidebar-nav";
 
-export function MobileSidebar() {
+export function MobileSidebar({ isAdmin }: { isAdmin?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -40,7 +40,7 @@ export function MobileSidebar() {
           </SheetTitle>
         </SheetHeader>
         <div className="overflow-y-auto pt-4">
-          <SidebarNav onNavigate={() => setOpen(false)} />
+          <SidebarNav isAdmin={isAdmin} onNavigate={() => setOpen(false)} />
         </div>
       </SheetContent>
     </Sheet>

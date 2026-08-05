@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { MainLayout } from "@/components/layout/main-layout";
+import { AuthSessionProvider } from "@/features/auth/components/session-provider";
+import { AnalyticsProvider } from "@/features/analytics/components/analytics-provider";
 import { JsonLd } from "@/components/seo/json-ld";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/constants";
 import { websiteJsonLd } from "@/lib/seo";
@@ -78,9 +80,12 @@ export default function RootLayout({
     <html lang="ru" suppressHydrationWarning>
       <body className={`${manrope.variable} antialiased`}>
         <JsonLd data={websiteJsonLd()} />
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-          <MainLayout>{children}</MainLayout>
-        </ThemeProvider>
+        <AuthSessionProvider>
+          <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+            <AnalyticsProvider />
+            <MainLayout>{children}</MainLayout>
+          </ThemeProvider>
+        </AuthSessionProvider>
       </body>
     </html>
   );

@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { getLatestArticles } from "@/data/articles";
 import { ArticleCard } from "@/components/cards/article-card";
 import { Button } from "@/components/ui/button";
+import type { DbArticle } from "@/lib/db/types";
 
-export function LatestArticles() {
-  const articles = getLatestArticles(4);
-
+export function LatestArticles({ articles }: { articles: DbArticle[] }) {
   return (
     <section className="mt-14 mb-8" aria-labelledby="latest-articles-heading">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -30,7 +28,21 @@ export function LatestArticles() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {articles.map((article) => (
-          <ArticleCard key={article.id} article={article} />
+          <ArticleCard
+            key={article.id}
+            article={{
+              id: article.id,
+              slug: article.slug,
+              title: article.title,
+              description: article.description,
+              level: article.level ?? undefined,
+              readingTime: article.readingTime,
+              category: article.category,
+              content: article.content,
+              publishedAt: article.publishedAt,
+              author: article.author,
+            }}
+          />
         ))}
       </div>
     </section>
