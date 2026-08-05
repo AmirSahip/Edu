@@ -2,16 +2,26 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 /**
- * Edge-safe guard (no bcrypt / Prisma imports).
- * Full role checks also happen in Server Components.
+ * Edge-safe guard. Checks any Auth.js session cookie variant (incl. chunked).
+ * Authoritative checks still run in Server Components via auth().
  */
+function hasSessionCookie(request: NextRequest) {
+  const names = request.cookies.getAll().map((c) => c.name);
+  return names.some(
+    (name) =>
+      name === "authjs.session-token" ||
+      name === "__Secure-authjs.session-token" ||
+      name === "next-auth.session-token" ||
+      name === "__Secure-next-auth.session-token" ||
+      name.startsWith("authjs.session-token.") ||
+      name.startsWith("__Secure-authjs.session-token.")
+  );
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const sessionToken =
-    request.cookies.get("authjs.session-token")?.value ||
-    request.cookies.get("__Secure-authjs.session-token")?.value;
+  const isLoggedIn = hasSessionCookie(request);
 
-  const isLoggedIn = Boolean(sessionToken);
   const protectedPaths = ["/dashboard", "/favorites", "/my-vocabulary", "/admin"];
   const isProtected = protectedPaths.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
@@ -24,14 +34,21 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Do not bounce logged-in users away from /login here —
+  // the page decides via auth() to avoid cookie/session mismatch loops.
+
   return NextResponse.next();
 }
 
 export const config = {
   matcher: [
+    "/dashboard",
     "/dashboard/:path*",
+    "/favorites",
     "/favorites/:path*",
+    "/my-vocabulary",
     "/my-vocabulary/:path*",
+    "/admin",
     "/admin/:path*",
   ],
 };

@@ -1,13 +1,68 @@
 import bcrypt from "bcryptjs";
 import { getStore, todayKey, uid } from "@/lib/db/store";
-import { levelFromXp, xpProgressInLevel, type DbUser } from "@/lib/db/types";
+import {
+  levelFromXp,
+  xpProgressInLevel,
+  type DbUser,
+  type Role,
+  type SubscriptionTier,
+} from "@/lib/db/types";
 
 export async function findUserByEmail(email: string) {
-  return getStore().users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ?? null;
+  return (
+    getStore().users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ??
+    null
+  );
 }
 
 export async function findUserById(id: string) {
   return getStore().users.find((u) => u.id === id) ?? null;
+}
+
+/**
+ * Reconstruct user row after memory-store reset / HMR while JWT is still valid.
+ * Prevents dashboard → login → dashboard redirect loops.
+ */
+export async function ensureUserFromSession(input: {
+  id: string;
+  email?: string | null;
+  name?: string | null;
+  image?: string | null;
+  role?: Role | string;
+  subscription?: SubscriptionTier | string;
+}) {
+  const existing = await findUserById(input.id);
+  if (existing) return existing;
+
+  const email = (input.email ?? `${input.id}@session.local`).toLowerCase();
+  const byEmail = await findUserByEmail(email);
+  if (byEmail) {
+    // Align store id with JWT subject if the seed recreated demo accounts
+    if (byEmail.id !== input.id) {
+      byEmail.id = input.id;
+    }
+    return byEmail;
+  }
+
+  const now = new Date().toISOString();
+  const user: DbUser = {
+    id: input.id,
+    email,
+    name: input.name?.trim() || "Ученик",
+    passwordHash: await bcrypt.hash(uid("tmp"), 8),
+    image: input.image ?? null,
+    role: input.role === "ADMIN" ? "ADMIN" : "USER",
+    subscription: input.subscription === "PREMIUM" ? "PREMIUM" : "FREE",
+    subscriptionExpiresAt: null,
+    xp: 0,
+    level: 1,
+    streak: 0,
+    lastActiveDate: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  getStore().users.push(user);
+  return user;
 }
 
 export async function verifyUser(email: string, password: string) {
@@ -115,7 +170,8 @@ export async function evaluateAchievements(userId: string) {
     tenseLessons.length > 0 &&
     tenseLessons.every((l) =>
       store.progress.some(
-        (p) => p.userId === userId && p.lessonId === l.id && p.status === "COMPLETED"
+        (p) =>
+          p.userId === userId && p.lessonId === l.id && p.status === "COMPLETED"
       )
     );
 

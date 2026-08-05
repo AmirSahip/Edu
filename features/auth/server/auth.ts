@@ -45,10 +45,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async jwt({ token, user, trigger, session }) {
       if (user) {
+        token.sub = user.id!;
         token.id = user.id!;
         token.role = (user as { role?: string }).role ?? "USER";
         token.subscription =
           (user as { subscription?: string }).subscription ?? "FREE";
+      }
+      // Always keep id in sync with sub (JWT subject)
+      if (!token.id && token.sub) {
+        token.id = token.sub;
       }
       if (trigger === "update" && session) {
         token.name = session.name ?? token.name;
@@ -57,7 +62,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async session({ session, token }) {
       if (session.user) {
-        session.user.id = token.id as string;
+        const id = (token.id as string | undefined) ?? token.sub ?? "";
+        session.user.id = id;
         session.user.role = (token.role as "USER" | "ADMIN") ?? "USER";
         session.user.subscription =
           (token.subscription as "FREE" | "PREMIUM") ?? "FREE";

@@ -21,8 +21,16 @@ export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const data = await getDashboardData(session.user.id);
-  if (!data) redirect("/login");
+  // Never redirect to /login when session is valid — avoids redirect loops
+  // if the in-memory store was reset after login.
+  const data = await getDashboardData({
+    id: session.user.id,
+    email: session.user.email,
+    name: session.user.name,
+    image: session.user.image,
+    role: session.user.role,
+    subscription: session.user.subscription,
+  });
 
   const { user, completion, history, favorites, achievements, dailyStats } =
     data;

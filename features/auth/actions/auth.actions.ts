@@ -2,6 +2,7 @@
 
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 import { signIn, signOut } from "@/features/auth/server/auth";
 import { createUser } from "@/features/auth/services/user.service";
@@ -30,6 +31,8 @@ export async function loginAction(formData: FormData): Promise<void> {
       redirectTo: "/dashboard",
     });
   } catch (error) {
+    // Successful signIn throws NEXT_REDIRECT — must rethrow, not treat as error
+    if (isRedirectError(error)) throw error;
     if (error instanceof AuthError) {
       redirect("/login?error=credentials");
     }
@@ -58,6 +61,7 @@ export async function registerAction(formData: FormData): Promise<void> {
       redirectTo: "/dashboard",
     });
   } catch (error) {
+    if (isRedirectError(error)) throw error;
     if (error instanceof AuthError) {
       redirect("/login?error=created");
     }
