@@ -19,26 +19,30 @@ npm run dev
 
 ## PostgreSQL / Supabase
 
-В `.env` уже заготовлены пулы Supabase:
+- `DATABASE_URL` — transaction pooler `:6543` + `pgbouncer=true` (runtime)
+- `DIRECT_URL` — session pooler `:5432` (миграции)
 
-- `DATABASE_URL` — transaction pooler `:6543` + `?pgbouncer=true` (приложение)
-- `DIRECT_URL` — session pooler `:5432` (миграции Prisma)
+**Почему «прыгал» прогресс:** на Vercel память serverless-инстансов не общая. Прогресс
+теперь в Postgres. На production memory mode отключён, если задан `DATABASE_URL`.
+
+Vercel → Environment Variables:
+
+```
+DATABASE_URL=...
+DIRECT_URL=...
+USE_MEMORY_DB=false
+AUTH_SECRET=...
+AUTH_URL=https://your-app.vercel.app
+NEXT_PUBLIC_SITE_URL=https://your-app.vercel.app
+```
 
 ```bash
-# 1. Подставьте пароль БД вместо [YOUR-PASSWORD] в DATABASE_URL и DIRECT_URL
-# 2. Схема + клиент
-npx prisma generate
-npx prisma migrate dev --name init
-# или без истории миграций на пустой БД:
-# npx prisma db push
-
-# 3. USE_MEMORY_DB=false  →  работать с Postgres
+npx prisma db push
+npm run db:seed
 npm run dev
 ```
 
-Локально без Supabase: `USE_MEMORY_DB=true` (in-memory demo) или `docker compose up -d` + локальный `DATABASE_URL`.
-
-Схема: `prisma/schema.prisma`. Runtime data layer сейчас — memory store; сервисы совместимы с Prisma-моделями.
+Локально без БД: `USE_MEMORY_DB=true` только на своей машине.
 
 ## Архитектура features/
 

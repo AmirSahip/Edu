@@ -34,7 +34,7 @@ export async function completeLessonAction(lessonId: string) {
 
 export async function toggleFavoriteAction(lessonId: string) {
   const user = await requireUser();
-  const added = toggleFavorite(user.id, lessonId);
+  const added = await toggleFavorite(user.id, lessonId);
   revalidatePath("/favorites");
   revalidatePath(`/lessons`);
   return { added };

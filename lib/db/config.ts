@@ -1,9 +1,21 @@
-export const isMemoryDb =
-  process.env.USE_MEMORY_DB !== "false" &&
-  (process.env.USE_MEMORY_DB === "true" || !process.env.DATABASE_URL?.includes("localhost:5432") || process.env.USE_MEMORY_DB !== "false");
-
-// Prefer memory DB unless explicitly disabled
-export function useMemoryDb() {
+/**
+ * true  → in-memory (local demo only; NEVER on multi-instance hosts)
+ * false → Prisma + PostgreSQL (Supabase)
+ *
+ * Production always uses Postgres when DATABASE_URL is set.
+ */
+export function useMemoryDb(): boolean {
+  if (process.env.USE_MEMORY_DB === "true") {
+    // Hard-block memory mode on Vercel / production
+    if (
+      process.env.VERCEL === "1" ||
+      process.env.NODE_ENV === "production"
+    ) {
+      return false;
+    }
+    return true;
+  }
   if (process.env.USE_MEMORY_DB === "false") return false;
-  return process.env.USE_MEMORY_DB === "true" || !process.env.DATABASE_URL;
+  // Default: memory only when no database URL
+  return !process.env.DATABASE_URL;
 }

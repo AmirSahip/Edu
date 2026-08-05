@@ -54,14 +54,13 @@ export default async function LessonPage({ params }: Props) {
     await recordLessonOpen(user.id, lesson.id);
   }
 
-  const progress = user
-    ? getUserProgress(user.id).find((p) => p.lessonId === lesson.id)
-    : null;
+  const progressList = user ? await getUserProgress(user.id) : [];
+  const progress = progressList.find((p) => p.lessonId === lesson.id) ?? null;
   const locked = !canAccessPremium(user?.subscription, lesson.isPremium);
   const quiz = getQuizByLessonId(lesson.id);
   const ratings = getLessonRatingStats(lesson.id, user?.id);
   const comments = listComments(lesson.id, user?.id);
-  const fav = user ? isFavorite(user.id, lesson.id) : false;
+  const fav = user ? await isFavorite(user.id, lesson.id) : false;
   const hideAds = user?.subscription === "PREMIUM";
 
   return (

@@ -27,8 +27,8 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const user = await getOptionalUser();
-  const continueData = user ? getContinueLesson(user.id) : null;
-  const recommendations = getRecommendations(user?.id, 4);
+  const continueData = user ? await getContinueLesson(user.id) : null;
+  const recommendations = await getRecommendations(user?.id, 4);
   const hideAds = user?.subscription === "PREMIUM";
 
   return (

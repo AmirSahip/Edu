@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function FavoritesPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
-  const favorites = listFavorites(session.user.id);
+  const favorites = await listFavorites(session.user.id);
 
   return (
     <div>
