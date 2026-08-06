@@ -4,6 +4,7 @@ import { getDashboardData } from "@/features/dashboard/services/dashboard.servic
 import { XpBar } from "@/features/progress/components/xp-bar";
 import { StreakBadge } from "@/features/progress/components/streak-badge";
 import { AchievementCard } from "@/features/progress/components/achievement-card";
+import { PremiumSubscriptionCard } from "@/features/subscription/components/premium-subscription-card";
 import { LessonCard } from "@/components/cards/lesson-card";
 import { Badge } from "@/components/ui/badge";
 import { buildMetadata } from "@/lib/seo";
@@ -21,8 +22,6 @@ export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  // Never redirect to /login when session is valid — avoids redirect loops
-  // if the in-memory store was reset after login.
   const data = await getDashboardData({
     id: session.user.id,
     email: session.user.email,
@@ -67,6 +66,11 @@ export default async function DashboardPage() {
           </p>
         </div>
       </header>
+
+      <PremiumSubscriptionCard
+        subscription={user.subscription}
+        expiresAt={user.subscriptionExpiresAt}
+      />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[

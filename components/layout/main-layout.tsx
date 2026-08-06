@@ -13,7 +13,7 @@ export async function MainLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-teal-50 via-slate-50 to-slate-100 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
-      <Sidebar isAdmin={isAdmin} />
+      <Sidebar isAdmin={isAdmin} isPremium={isPremium} />
       <div className="lg:pl-64">
         <Header session={session} />
         <div className="mx-auto flex w-full max-w-[1400px] gap-8 px-4 py-6 sm:px-6 xl:px-8">

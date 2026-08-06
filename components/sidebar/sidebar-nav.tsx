@@ -45,14 +45,20 @@ const learningNav = [
 export function SidebarNav({
   onNavigate,
   isAdmin,
+  isPremium,
 }: {
   onNavigate?: () => void;
   isAdmin?: boolean;
+  isPremium?: boolean;
 }) {
   const pathname = usePathname();
-  const items = isAdmin
-    ? [...learningNav, { title: "Админка", href: "/admin", icon: Shield }]
-    : learningNav;
+  let items = learningNav;
+  if (isPremium) {
+    items = items.filter((item) => item.href !== "/pricing");
+  }
+  if (isAdmin) {
+    items = [...items, { title: "Админка", href: "/admin", icon: Shield }];
+  }
 
   return (
     <nav aria-label="Основная навигация" className="flex flex-col gap-1 px-3 pb-6">

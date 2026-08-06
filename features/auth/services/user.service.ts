@@ -487,6 +487,7 @@ export function getPublicUser(user: DbUser) {
     image: user.image,
     role: user.role,
     subscription: user.subscription,
+    subscriptionExpiresAt: user.subscriptionExpiresAt,
     xp: user.xp,
     level: user.level,
     streak: user.streak,

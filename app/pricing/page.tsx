@@ -14,6 +14,7 @@ export const metadata = buildMetadata({
 
 export default async function PricingPage() {
   const user = await getOptionalUser();
+  const isPremium = user?.subscription === "PREMIUM";
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -32,11 +33,21 @@ export default async function PricingPage() {
         ])}
       />
       <h1 className="text-center text-3xl font-bold text-slate-900 dark:text-white">
-        Выберите формат обучения
+        {isPremium ? "У вас уже Premium" : "Выберите формат обучения"}
       </h1>
       <p className="mx-auto mt-3 max-w-xl text-center text-slate-500">
-        FREE — старт без оплаты. PREMIUM — весь контент без рекламы.
+        {isPremium
+          ? "Управление подпиской — в личном кабинете. Ниже тарифы для справки."
+          : "FREE — старт без оплаты. PREMIUM — весь контент без рекламы."}
       </p>
+
+      {isPremium ? (
+        <div className="mt-6 flex justify-center">
+          <Button asChild>
+            <Link href="/dashboard">Открыть кабинет</Link>
+          </Button>
+        </div>
+      ) : null}
 
       <div className="mt-10 grid gap-6 md:grid-cols-2">
         <PlanCard
@@ -49,7 +60,7 @@ export default async function PricingPage() {
             "Часть упражнений",
             "Базовый прогресс и streak",
           ]}
-          cta={user ? "Текущий план" : "Начать бесплатно"}
+          cta={user && !isPremium ? "Текущий план" : user ? "Базовый" : "Начать бесплатно"}
           href={user ? "/dashboard" : "/register"}
         />
         <PlanCard
@@ -63,8 +74,8 @@ export default async function PricingPage() {
             "Скачивание материалов",
             "Приоритетные обновления",
           ]}
-          cta="Оформить Premium"
-          href="/api/checkout?plan=PREMIUM_MONTHLY"
+          cta={isPremium ? "Ваш план · в кабинете" : "Оформить Premium"}
+          href={isPremium ? "/dashboard" : "/api/checkout?plan=PREMIUM_MONTHLY"}
         />
       </div>
     </div>
