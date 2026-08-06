@@ -4,12 +4,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/features/auth/services/session";
 import {
+  adminDeleteUser,
   adminSetUserSubscription,
   adminUpsertArticle,
   adminUpsertCategory,
   adminUpsertLesson,
+  adminUpsertQuiz,
 } from "@/features/admin/services/admin.service";
 import { invalidateCatalogCache } from "@/lib/db/catalog-sync";
+import type { QuizQuestion } from "@/lib/db/types";
 
 function revalidateContent() {
   revalidatePath("/admin");
@@ -18,6 +21,42 @@ function revalidateContent() {
   revalidatePath("/lessons");
   revalidatePath("/grammar");
   revalidatePath("/dashboard");
+}
+
+function parseQuizFromForm(formData: FormData): {
+  withQuiz: boolean;
+  xpReward: number;
+  questions: QuizQuestion[];
+} {
+  const withQuiz = formData.get("withQuiz") === "on";
+  if (!withQuiz) {
+    return { withQuiz: false, xpReward: 40, questions: [] };
+  }
+
+  const xpReward = Number(formData.get("quizXp") || 40);
+  const count = Math.min(5, Math.max(1, Number(formData.get("quizCount") || 3)));
+  const questions: QuizQuestion[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const prompt = String(formData.get(`q${i}_prompt`) ?? "").trim();
+    const options = [0, 1, 2, 3].map((oi) =>
+      String(formData.get(`q${i}_opt${oi}`) ?? "").trim()
+    );
+    // skip completely empty question slots
+    if (!prompt && options.every((o) => !o)) continue;
+
+    const correctIndex = Number(formData.get(`q${i}_correct`) ?? 0);
+    questions.push({
+      id: `q${i + 1}_new`,
+      prompt,
+      options,
+      correctIndex: Number.isFinite(correctIndex) ? correctIndex : 0,
+      relatedWord:
+        String(formData.get(`q${i}_word`) ?? "").trim() || undefined,
+    });
+  }
+
+  return { withQuiz: true, xpReward, questions };
 }
 
 export async function adminSaveLessonAction(
@@ -53,12 +92,29 @@ export async function adminSaveLessonAction(
     published: formData.get("published") === "on",
   });
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Ошибка формы" };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Ошибка формы",
+    };
   }
+
+  const quiz = parseQuizFromForm(formData);
+  if (quiz.withQuiz && quiz.questions.length < 1) {
+    return { ok: false, error: "Добавьте хотя бы один вопрос квиза" };
+  }
+
   try {
-    await adminUpsertLesson(parsed.data);
+    const lesson = await adminUpsertLesson(parsed.data);
+    if (quiz.withQuiz) {
+      await adminUpsertQuiz({
+        lessonId: lesson.id,
+        xpReward: quiz.xpReward,
+        questions: quiz.questions,
+      });
+    }
     invalidateCatalogCache();
     revalidateContent();
+    revalidatePath(`/lessons/${lesson.slug}`);
     return { ok: true };
   } catch (e) {
     return {
@@ -97,7 +153,10 @@ export async function adminSaveArticleAction(
     published: formData.get("published") === "on",
   });
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Ошибка формы" };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Ошибка формы",
+    };
   }
   try {
     await adminUpsertArticle(parsed.data);
@@ -133,7 +192,10 @@ export async function adminSaveCategoryAction(
     icon: formData.get("icon"),
   });
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Ошибка формы" };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Ошибка формы",
+    };
   }
   try {
     await adminUpsertCategory(parsed.data);
@@ -162,6 +224,23 @@ export async function adminSetSubscriptionAction(
     return {
       ok: false,
       error: e instanceof Error ? e.message : "Не удалось изменить подписку",
+    };
+  }
+}
+
+export async function adminDeleteUserAction(
+  userId: string,
+  confirmText: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const admin = await requireAdmin();
+    await adminDeleteUser(userId, confirmText, admin.id);
+    revalidatePath("/admin");
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Не удалось удалить",
     };
   }
 }

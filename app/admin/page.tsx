@@ -149,6 +149,9 @@ export default async function AdminPage({
                     </p>
                   </div>
                   <div className="flex gap-1">
+                    {"hasQuiz" in l && l.hasQuiz ? (
+                      <Badge variant="level">Квиз</Badge>
+                    ) : null}
                     {l.isPremium ? <Badge variant="secondary">Premium</Badge> : null}
                     {l.published ? (
                       <Badge variant="default">Опубл.</Badge>

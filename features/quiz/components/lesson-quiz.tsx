@@ -50,7 +50,13 @@ export function LessonQuiz({
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
       <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-        Квиз · 5 вопросов · до {xpReward} XP
+        Квиз · {questions.length}{" "}
+        {questions.length === 1
+          ? "вопрос"
+          : questions.length < 5
+            ? "вопроса"
+            : "вопросов"}{" "}
+        · до {xpReward} XP
       </h2>
       <div className="mt-4 space-y-5">
         {questions.map((q, qi) => (

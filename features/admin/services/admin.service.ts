@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/db/prisma";
+import { Prisma } from "@prisma/client";
 import { isMemoryDb } from "@/lib/db/config";
 import { getStore, uid } from "@/lib/db/store";
 import {
   applyArticleToMemory,
   applyCategoryToMemory,
   applyLessonToMemory,
+  applyQuizToMemory,
   ensureCatalogSynced,
 } from "@/lib/db/catalog-sync";
 import { invalidateUserCache } from "@/lib/db/user-cache";
@@ -13,6 +15,8 @@ import type {
   DbArticle,
   DbCategory,
   DbLesson,
+  DbQuiz,
+  QuizQuestion,
   SubscriptionTier,
 } from "@/lib/db/types";
 
@@ -98,15 +102,21 @@ export async function adminListUsers() {
 
 export async function adminListLessons() {
   await ensureCatalogSynced();
-  return getStore().lessons
-    .slice()
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title));
+  return getStore()
+    .lessons.slice()
+    .sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title)
+    )
+    .map((l) => ({
+      ...l,
+      hasQuiz: getStore().quizzes.some((q) => q.lessonId === l.id),
+    }));
 }
 
 export async function adminListArticles() {
   await ensureCatalogSynced();
-  return getStore().articles
-    .slice()
+  return getStore()
+    .articles.slice()
     .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt));
 }
 
@@ -209,6 +219,62 @@ export async function adminUpsertLesson(input: {
   };
   applyLessonToMemory(lesson);
   return lesson;
+}
+
+export async function adminUpsertQuiz(input: {
+  lessonId: string;
+  xpReward: number;
+  questions: QuizQuestion[];
+}) {
+  if (input.questions.length < 1) {
+    throw new Error("Нужен хотя бы 1 вопрос");
+  }
+  for (const q of input.questions) {
+    if (!q.prompt.trim()) throw new Error("Укажите текст вопроса");
+    if (q.options.length < 2) throw new Error("Мин. 2 варианта ответа");
+    if (q.options.some((o) => !o.trim())) {
+      throw new Error("Все варианты ответов должны быть заполнены");
+    }
+    if (q.correctIndex < 0 || q.correctIndex >= q.options.length) {
+      throw new Error("Неверный номер правильного ответа");
+    }
+  }
+
+  const quiz: DbQuiz = {
+    id: `quiz_${input.lessonId}`,
+    lessonId: input.lessonId,
+    xpReward: input.xpReward,
+    questions: input.questions.map((q, i) => ({
+      ...q,
+      id: q.id || `q${i + 1}_${input.lessonId}`,
+    })),
+  };
+
+  if (isMemoryDb()) {
+    applyQuizToMemory(quiz);
+    return quiz;
+  }
+
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: input.lessonId },
+  });
+  if (!lesson) throw new Error("Урок не найден в БД");
+
+  await prisma.quiz.upsert({
+    where: { lessonId: input.lessonId },
+    create: {
+      id: quiz.id,
+      lessonId: input.lessonId,
+      xpReward: input.xpReward,
+      questions: quiz.questions as unknown as Prisma.InputJsonValue,
+    },
+    update: {
+      xpReward: input.xpReward,
+      questions: quiz.questions as unknown as Prisma.InputJsonValue,
+    },
+  });
+  applyQuizToMemory(quiz);
+  return quiz;
 }
 
 export async function adminUpsertArticle(input: {
@@ -342,6 +408,51 @@ export async function adminSetUserSubscription(
   });
   invalidateUserCache(userId);
   return updated;
+}
+
+export async function adminDeleteUser(
+  userId: string,
+  confirmText: string,
+  actorId: string
+) {
+  if (confirmText.trim() !== "delete") {
+    throw new Error("Для подтверждения введите слово delete");
+  }
+  if (userId === actorId) {
+    throw new Error("Нельзя удалить свой аккаунт");
+  }
+
+  if (isMemoryDb()) {
+    const store = getStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) throw new Error("Пользователь не найден");
+    if (user.role === "ADMIN") {
+      throw new Error("Нельзя удалить администратора");
+    }
+    store.users = store.users.filter((u) => u.id !== userId);
+    store.progress = store.progress.filter((p) => p.userId !== userId);
+    store.favorites = store.favorites.filter((f) => f.userId !== userId);
+    store.history = store.history.filter((h) => h.userId !== userId);
+    store.comments = store.comments.filter((c) => c.userId !== userId);
+    store.commentLikes = store.commentLikes.filter((l) => l.userId !== userId);
+    store.ratings = store.ratings.filter((r) => r.userId !== userId);
+    store.userWords = store.userWords.filter((w) => w.userId !== userId);
+    store.userAchievements = store.userAchievements.filter(
+      (a) => a.userId !== userId
+    );
+    store.dailyStats = store.dailyStats.filter((d) => d.userId !== userId);
+    return { ok: true };
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new Error("Пользователь не найден");
+  if (user.role === "ADMIN") {
+    throw new Error("Нельзя удалить администратора");
+  }
+
+  await prisma.user.delete({ where: { id: userId } });
+  invalidateUserCache(userId);
+  return { ok: true };
 }
 
 export async function adminUpsertCategory(input: {

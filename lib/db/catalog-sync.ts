@@ -1,7 +1,14 @@
 import { prisma } from "@/lib/db/prisma";
 import { isMemoryDb } from "@/lib/db/config";
 import { getStore } from "@/lib/db/store";
-import type { ContentLevel, DbArticle, DbCategory, DbLesson } from "@/lib/db/types";
+import type {
+  ContentLevel,
+  DbArticle,
+  DbCategory,
+  DbLesson,
+  DbQuiz,
+  QuizQuestion,
+} from "@/lib/db/types";
 
 const globalCat = globalThis as unknown as {
   __catalogSyncedAt?: number;
@@ -105,13 +112,27 @@ function mapArticle(a: {
   };
 }
 
+function mapQuiz(q: {
+  id: string;
+  lessonId: string;
+  xpReward: number;
+  questions: unknown;
+}): DbQuiz {
+  return {
+    id: q.id,
+    lessonId: q.lessonId,
+    xpReward: q.xpReward,
+    questions: (q.questions as QuizQuestion[]) ?? [],
+  };
+}
+
 function upsertById<T extends { id: string }>(list: T[], item: T) {
   const i = list.findIndex((x) => x.id === item.id);
   if (i >= 0) list[i] = item;
   else list.push(item);
 }
 
-/** Pull categories/lessons/articles from Postgres into memory catalog. */
+/** Pull categories/lessons/articles/quizzes from Postgres into memory catalog. */
 export async function ensureCatalogSynced() {
   if (isMemoryDb()) return;
 
@@ -124,13 +145,13 @@ export async function ensureCatalogSynced() {
   }
 
   try {
-    const [categories, lessons, articles] = await Promise.all([
+    const [categories, lessons, articles, quizzes] = await Promise.all([
       prisma.category.findMany({ orderBy: { sortOrder: "asc" } }),
       prisma.lesson.findMany({ orderBy: { sortOrder: "asc" } }),
       prisma.article.findMany({ orderBy: { publishedAt: "desc" } }),
+      prisma.quiz.findMany(),
     ]);
 
-    // Empty DB → keep local seed; avoid wiping catalog
     if (categories.length === 0 && lessons.length === 0) {
       globalCat.__catalogSyncedAt = now;
       return;
@@ -140,6 +161,12 @@ export async function ensureCatalogSynced() {
     for (const c of categories) upsertById(store.categories, mapCategory(c));
     for (const l of lessons) upsertById(store.lessons, mapLesson(l));
     for (const a of articles) upsertById(store.articles, mapArticle(a));
+    for (const q of quizzes) {
+      const mapped = mapQuiz(q);
+      const byLesson = store.quizzes.findIndex((x) => x.lessonId === q.lessonId);
+      if (byLesson >= 0) store.quizzes[byLesson] = mapped;
+      else upsertById(store.quizzes, mapped);
+    }
 
     globalCat.__catalogSyncedAt = now;
   } catch {
@@ -159,5 +186,13 @@ export function applyArticleToMemory(article: DbArticle) {
 
 export function applyCategoryToMemory(category: DbCategory) {
   upsertById(getStore().categories, category);
+  invalidateCatalogCache();
+}
+
+export function applyQuizToMemory(quiz: DbQuiz) {
+  const store = getStore();
+  const i = store.quizzes.findIndex((q) => q.lessonId === quiz.lessonId);
+  if (i >= 0) store.quizzes[i] = quiz;
+  else store.quizzes.push(quiz);
   invalidateCatalogCache();
 }
