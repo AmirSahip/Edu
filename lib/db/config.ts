@@ -4,7 +4,8 @@
  *
  * Production always uses Postgres when DATABASE_URL is set.
  */
-export function useMemoryDb(): boolean {
+/** Prefer name without "use" prefix — avoids react-hooks/rules-of-hooks false positives. */
+export function isMemoryDb(): boolean {
   if (process.env.USE_MEMORY_DB === "true") {
     // Hard-block memory mode on Vercel / production
     if (

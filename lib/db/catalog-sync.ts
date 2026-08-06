@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import { getStore } from "@/lib/db/store";
 import type { ContentLevel, DbArticle, DbCategory, DbLesson } from "@/lib/db/types";
 
@@ -113,7 +113,7 @@ function upsertById<T extends { id: string }>(list: T[], item: T) {
 
 /** Pull categories/lessons/articles from Postgres into memory catalog. */
 export async function ensureCatalogSynced() {
-  if (useMemoryDb()) return;
+  if (isMemoryDb()) return;
 
   const now = Date.now();
   if (

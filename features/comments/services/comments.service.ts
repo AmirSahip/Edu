@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import { getStore, uid } from "@/lib/db/store";
 
 export async function listComments(lessonId: string, currentUserId?: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const comments = store.comments
       .filter((c) => c.lessonId === lessonId)
@@ -59,7 +59,7 @@ export async function addComment(
   const text = content.trim();
   if (text.length < 2) throw new Error("Комментарий слишком короткий");
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     if (!getStore().users.some((u) => u.id === userId)) {
       throw new Error("Пользователь не найден");
     }
@@ -94,7 +94,7 @@ export async function addComment(
 }
 
 export async function toggleCommentLike(userId: string, commentId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const existing = store.commentLikes.find(
       (l) => l.userId === userId && l.commentId === commentId
@@ -125,7 +125,7 @@ export async function rateLesson(
 ) {
   if (rating < 1 || rating > 5) throw new Error("Оценка от 1 до 5");
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const existing = store.ratings.find(
       (r) => r.userId === userId && r.lessonId === lessonId
@@ -163,7 +163,7 @@ export async function getLessonRatingStats(
   lessonId: string,
   userId?: string
 ) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const rows = getStore().ratings.filter((r) => r.lessonId === lessonId);
     const avg =
       rows.length === 0

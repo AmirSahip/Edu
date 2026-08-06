@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import {
   getCachedUser,
   getCachedUserByEmail,
@@ -52,7 +52,7 @@ function mapUser(u: {
 }
 
 export async function findUserByEmail(email: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return (
       getStore().users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ??
       null
@@ -70,7 +70,7 @@ export async function findUserByEmail(email: string) {
 }
 
 export async function findUserById(id: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return getStore().users.find((u) => u.id === id) ?? null;
   }
   const cached = getCachedUser(id);
@@ -94,7 +94,7 @@ export async function ensureUserFromSession(input: {
   role?: Role | string;
   subscription?: SubscriptionTier | string;
 }) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const existing = await findUserById(input.id);
     if (existing) return existing;
     const email = (input.email ?? `${input.id}@session.local`).toLowerCase();
@@ -188,7 +188,7 @@ export async function createUser(input: {
   const email = input.email.toLowerCase();
   const passwordHash = await bcrypt.hash(input.password, 10);
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     if (store.users.some((u) => u.email === email)) {
       throw new Error("Пользователь с таким email уже существует");
@@ -232,7 +232,7 @@ export async function createUser(input: {
 }
 
 export async function touchDailyActivity(userId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const user = store.users.find((u) => u.id === userId);
     if (!user) return null;
@@ -284,7 +284,7 @@ export async function addXp(
   amount: number,
   lessonsCompleted = 0
 ) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const user = store.users.find((u) => u.id === userId);
     if (!user) return null;
@@ -363,7 +363,7 @@ export async function addXp(
  * Safe to run after response (after()).
  */
 export async function evaluateAchievements(userId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const user = store.users.find((u) => u.id === userId);
     if (!user) return [];

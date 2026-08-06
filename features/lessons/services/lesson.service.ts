@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import { getStore, uid } from "@/lib/db/store";
 import { addXp } from "@/features/auth/services/user.service";
 import type { DbLesson, DbProgress, ProgressStatus } from "@/lib/db/types";
@@ -87,7 +87,7 @@ function mapProgress(p: {
 }
 
 export async function recordLessonOpen(userId: string, lessonId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     store.history.unshift({
       id: uid("hist"),
@@ -181,7 +181,7 @@ export async function recordLessonOpen(userId: string, lessonId: string) {
 
 /** Page load: progress + favorite in one round-trip pair (no history write). */
 export async function getLessonUserState(userId: string, lessonId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const progress =
       store.progress.find(
@@ -210,7 +210,7 @@ export async function getLessonUserState(userId: string, lessonId: string) {
 }
 
 export async function getLessonProgress(userId: string, lessonId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return (
       getStore().progress.find(
         (p) => p.userId === userId && p.lessonId === lessonId
@@ -229,7 +229,7 @@ export async function updateProgress(
   status: ProgressStatus,
   percent?: number
 ) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const lesson = store.lessons.find((l) => l.id === lessonId);
     if (!lesson) throw new Error("Урок не найден");
@@ -384,7 +384,7 @@ export async function updateProgress(
 /** One query: continue lesson + recommendations for home. */
 export async function getHomeLearningState(userId: string, limit = 4) {
   const published = listPublishedLessons();
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const mine = store.progress
       .filter((p) => p.userId === userId)
@@ -456,7 +456,7 @@ export async function getRecommendations(userId?: string | null, limit = 4) {
 }
 
 export async function getRecentHistory(userId: string, limit = 6) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const hist = getStore()
       .history.filter((h) => h.userId === userId)
       .sort((a, b) => +new Date(b.openedAt) - +new Date(a.openedAt))
@@ -492,7 +492,7 @@ export async function getRecentHistory(userId: string, limit = 6) {
 
 export async function getCourseCompletion(userId: string) {
   const total = listPublishedLessons().length;
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const completed = getStore().progress.filter(
       (p) => p.userId === userId && p.status === "COMPLETED"
     ).length;
@@ -514,7 +514,7 @@ export async function getCourseCompletion(userId: string) {
 }
 
 export async function getUserProgress(userId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return getStore().progress.filter((p) => p.userId === userId);
   }
   const rows = await prisma.userProgress.findMany({ where: { userId } });

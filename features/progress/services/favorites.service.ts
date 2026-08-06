@@ -1,10 +1,10 @@
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import { getStore, uid } from "@/lib/db/store";
 import { getLessonById } from "@/features/lessons/services/lesson.service";
 
 export async function isFavorite(userId: string, lessonId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return getStore().favorites.some(
       (f) => f.userId === userId && f.lessonId === lessonId
     );
@@ -16,7 +16,7 @@ export async function isFavorite(userId: string, lessonId: string) {
 }
 
 export async function toggleFavorite(userId: string, lessonId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const existing = store.favorites.find(
       (f) => f.userId === userId && f.lessonId === lessonId
@@ -46,7 +46,7 @@ export async function toggleFavorite(userId: string, lessonId: string) {
 }
 
 export async function listFavorites(userId: string) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return getStore()
       .favorites.filter((f) => f.userId === userId)
       .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))

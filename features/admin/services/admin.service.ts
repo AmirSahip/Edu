@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import { getStore, uid } from "@/lib/db/store";
 import {
   applyArticleToMemory,
@@ -17,7 +17,7 @@ import type {
 } from "@/lib/db/types";
 
 export async function adminStats() {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     return {
       users: store.users.length,
@@ -52,7 +52,7 @@ export async function adminStats() {
 }
 
 export async function adminListUsers() {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     return getStore()
       .users.map((u) => ({
         id: u.id,
@@ -127,7 +127,7 @@ export async function adminUpsertLesson(input: {
   const store = getStore();
   const slug = input.slug.trim().toLowerCase().replace(/\s+/g, "-");
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     if (input.id) {
       const lesson = store.lessons.find((l) => l.id === input.id);
       if (!lesson) throw new Error("Урок не найден");
@@ -228,7 +228,7 @@ export async function adminUpsertArticle(input: {
   const author = input.author?.trim() || "Имя Фамилия";
   const level = input.level ?? "A2";
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     if (input.id) {
       const article = store.articles.find((a) => a.id === input.id);
       if (!article) throw new Error("Статья не найдена");
@@ -315,7 +315,7 @@ export async function adminSetUserSubscription(
   userId: string,
   subscription: "FREE" | "PREMIUM"
 ) {
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const user = getStore().users.find((u) => u.id === userId);
     if (!user) throw new Error("Пользователь не найден");
     user.subscription = subscription;
@@ -355,7 +355,7 @@ export async function adminUpsertCategory(input: {
   const store = getStore();
   const slug = input.slug.trim().toLowerCase().replace(/\s+/g, "-");
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     if (input.id) {
       const cat = store.categories.find((c) => c.id === input.id);
       if (!cat) throw new Error("Категория не найдена");

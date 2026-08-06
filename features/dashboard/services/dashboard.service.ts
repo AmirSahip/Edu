@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { useMemoryDb } from "@/lib/db/config";
+import { isMemoryDb } from "@/lib/db/config";
 import {
   ensureUserFromSession,
   getPublicUser,
@@ -22,7 +22,7 @@ export async function getDashboardData(sessionUser: {
   const userId = user.id;
   const total = listPublishedLessons().length;
 
-  if (useMemoryDb()) {
+  if (isMemoryDb()) {
     const store = getStore();
     const completed = store.progress.filter(
       (p) => p.userId === userId && p.status === "COMPLETED"
