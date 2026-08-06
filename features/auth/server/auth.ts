@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 import {
+  findUserById,
   getPublicUser,
   touchDailyActivity,
   verifyUser,
@@ -50,10 +51,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.role = (user as { role?: string }).role ?? "USER";
         token.subscription =
           (user as { subscription?: string }).subscription ?? "FREE";
+        token.refreshedAt = Date.now();
       }
       // Always keep id in sync with sub (JWT subject)
       if (!token.id && token.sub) {
         token.id = token.sub;
+      }
+      // Refresh subscription/role from DB so admin Premium grants apply without re-login
+      const refreshedAt = (token.refreshedAt as number | undefined) ?? 0;
+      if (token.sub && Date.now() - refreshedAt > 60_000) {
+        try {
+          const dbUser = await findUserById(token.sub as string);
+          if (dbUser) {
+            token.role = dbUser.role;
+            token.subscription = dbUser.subscription;
+          }
+        } catch {
+          /* keep JWT values if DB is unavailable */
+        }
+        token.refreshedAt = Date.now();
       }
       if (trigger === "update" && session) {
         token.name = session.name ?? token.name;

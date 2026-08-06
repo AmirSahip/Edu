@@ -2,8 +2,11 @@ import { Sidebar } from "@/components/sidebar/sidebar";
 import { Header } from "@/components/layout/header";
 import { AdSidebar } from "@/features/ads/components/ad-sidebar";
 import { getSession } from "@/features/auth/services/session";
+import { ensureCatalogSynced } from "@/lib/db/catalog-sync";
 
 export async function MainLayout({ children }: { children: React.ReactNode }) {
+  // Soft-merge new admin lessons/articles from Supabase (TTL cache).
+  await ensureCatalogSynced();
   const session = await getSession();
   const isPremium = session?.user?.subscription === "PREMIUM";
   const isAdmin = session?.user?.role === "ADMIN";
